@@ -54,8 +54,15 @@ Copy the matching .env.server.example, .env.mac.example or .env.wsl.example to
 commands select the server or worker Compose stack. .env sets models, IDs,
 profiles, resource limits, tokens and autodeploy. make config-check validates it.
 
-Mac enables COMPOSE_PROFILES=cpu; WSL enables cpu,gpu. CUDA requires Docker Desktop
-WSL GPU integration. A 2 GB MX550 also running Whisper has little spare VRAM;
+Mac enables `COMPOSE_PROFILES=cpu`. WSL enables `cpu,gpu` and selects
+`WORKER_GPU_RUNTIME=wsl-direct` in its example. Existing WSL installations can
+set that selector and run `make config-check` before recreating the GPU service.
+This mode maps `/dev/dxg` and mounts the WSL driver directories read-only. It
+avoids the NVIDIA legacy hook's cgroup startup failure and preserves the
+worker's resource limits, non-root user, model cache and release updater.
+`WORKER_GPU_RUNTIME=nvidia` selects the default NVIDIA reservation.
+
+A 2 GB MX550 also running Whisper has little spare VRAM;
 keep concurrency one and disable the gpu profile if allocation fails. Model
 weights download to the named model-cache volume on the first worker startup.
 
@@ -124,6 +131,7 @@ Compose configurations live in `compose/`:
 
 - `server.yml`: coordinator and persistent storage, without an inference worker.
 - `workers.yml`: device workers and their model cache/runtime.
+- `workers.wsl-gpu.yml`: direct WSL GPU device and driver mounts.
 - `workers.autodeploy.yml`: optional approved-release updater.
 
 Use Make commands from the checkout root; Compose uses an explicit project

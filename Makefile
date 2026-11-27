@@ -9,10 +9,16 @@ ifneq (,$(wildcard $(ENV_FILE)))
 include $(ENV_FILE)
 export
 endif
+WORKER_GPU_RUNTIME ?= nvidia
 ifeq ($(STACK_ROLE),workers)
 COMPOSE_FILE := compose/workers.yml
+ifeq ($(WORKER_GPU_RUNTIME),wsl-direct)
+COMPOSE_FILE := $(COMPOSE_FILE):compose/workers.wsl-gpu.yml
+else ifneq ($(WORKER_GPU_RUNTIME),nvidia)
+$(error WORKER_GPU_RUNTIME must be nvidia or wsl-direct)
+endif
 ifeq ($(WORKER_AUTODEPLOY),1)
-COMPOSE_FILE := compose/workers.yml:compose/workers.autodeploy.yml
+COMPOSE_FILE := $(COMPOSE_FILE):compose/workers.autodeploy.yml
 endif
 else ifeq ($(STACK_ROLE),server)
 COMPOSE_FILE := compose/server.yml$(if $(SERVER_COMPOSE_OVERLAY),:$(SERVER_COMPOSE_OVERLAY))
@@ -21,7 +27,7 @@ COMPOSE_FILE := compose/forwarder.yml
 else
 $(error Unsupported STACK_ROLE; this checkout may be retired after migration)
 endif
-export COMPOSE_FILE STACK_ROLE WORKER_AUTODEPLOY COMPOSE_PROFILES
+export COMPOSE_FILE STACK_ROLE WORKER_AUTODEPLOY COMPOSE_PROFILES WORKER_GPU_RUNTIME
 DOCKER_COMPOSE += --project-directory "$(CURDIR)" --env-file $(ENV_FILE)
 
 SERVICE = clip-embedder
@@ -144,6 +150,7 @@ config-check-examples:
 	$(MAKE) ENV_FILE=.env.server.example config-check
 	$(MAKE) ENV_FILE=.env.mac.example config-check
 	$(MAKE) ENV_FILE=.env.wsl.example config-check
+	$(MAKE) ENV_FILE=.env.wsl.example WORKER_GPU_RUNTIME=nvidia config-check
 	$(MAKE) ENV_FILE=.env.russia.example config-check
 	$(MAKE) ENV_FILE=.env.forwarder.example config-check
 

@@ -7,7 +7,34 @@ import subprocess
 import sys
 
 
-def validate(config, role, profiles):
+def validate_gpu(spec, runtime):
+    reservations = spec.get("deploy", {}).get("resources", {}).get("reservations", {})
+    if runtime == "nvidia":
+        if not reservations.get("devices"):
+            raise ValueError("GPU worker needs a GPU device reservation")
+        return
+    if runtime != "wsl-direct":
+        raise ValueError("unsupported GPU runtime")
+    devices = [
+        (device.get("source"), device.get("target"))
+        if isinstance(device, dict)
+        else tuple(device.split(":")[:2])
+        for device in spec.get("devices", [])
+    ]
+    if reservations.get("devices") or ("/dev/dxg", "/dev/dxg") not in devices:
+        raise ValueError("WSL GPU worker requires a direct GPU device mapping")
+    driver_mounts = {
+        mount.get("source")
+        for mount in spec.get("volumes", [])
+        if mount.get("type") == "bind"
+        and mount.get("source") == mount.get("target")
+        and mount.get("read_only")
+    }
+    if not {"/usr/lib/wsl/lib", "/usr/lib/wsl/drivers"} <= driver_mounts:
+        raise ValueError("WSL GPU worker requires read-only WSL driver mounts")
+
+
+def validate(config, role, profiles, gpu_runtime="nvidia"):
     services = config["services"]
     if role not in ("server", "workers", "forwarder"):
         raise ValueError("STACK_ROLE must be server, workers or forwarder")
@@ -50,10 +77,8 @@ def validate(config, role, profiles):
             if not source or source.startswith("/missing/") or source in tokens:
                 raise ValueError("enabled workers need distinct token files")
             tokens.add(source)
-            if name == "worker-gpu" and not spec.get("deploy", {}).get("resources", {}).get(
-                "reservations", {}
-            ).get("devices"):
-                raise ValueError("GPU worker needs a GPU device reservation")
+            if name == "worker-gpu":
+                validate_gpu(spec, gpu_runtime)
     elif role == "server":
         coordinator = "stash" if "stash" in services else "clip-embedder"
         if any("worker" in name for name in services):
@@ -86,6 +111,7 @@ def main():
             json.loads(command.stdout),
             os.getenv("STACK_ROLE", "server"),
             set(filter(None, os.getenv("COMPOSE_PROFILES", "").split(","))),
+            os.getenv("WORKER_GPU_RUNTIME", "nvidia"),
         )
     except subprocess.CalledProcessError:
         raise SystemExit("Compose validation failed; check required configuration") from None

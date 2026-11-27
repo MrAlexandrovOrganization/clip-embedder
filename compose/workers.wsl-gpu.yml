@@ -1,0 +1,25 @@
+# Use WSL's paravirtual GPU instead of the NVIDIA legacy prestart hook.
+services:
+  worker-gpu:
+    deploy:
+      resources:
+        reservations:
+          devices: !reset []
+    devices:
+      - /dev/dxg:/dev/dxg
+    volumes:
+      - type: bind
+        source: /usr/lib/wsl/lib
+        target: /usr/lib/wsl/lib
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: /usr/lib/wsl/drivers
+        target: /usr/lib/wsl/drivers
+        read_only: true
+        bind: {create_host_path: false}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - 'export LD_LIBRARY_PATH="/usr/lib/wsl/lib$${LD_LIBRARY_PATH:+:$$LD_LIBRARY_PATH}"; exec "$$@"'
+      - --
