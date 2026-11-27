@@ -20,6 +20,9 @@ endif
 ifeq ($(WORKER_AUTODEPLOY),1)
 COMPOSE_FILE := $(COMPOSE_FILE):compose/workers.autodeploy.yml
 endif
+ifeq ($(GPU_WORKER_TAILNET),1)
+COMPOSE_FILE := $(COMPOSE_FILE):compose/workers.gpu-tailnet.yml
+endif
 else ifeq ($(STACK_ROLE),server)
 COMPOSE_FILE := compose/server.yml$(if $(SERVER_COMPOSE_OVERLAY),:$(SERVER_COMPOSE_OVERLAY))
 else ifeq ($(STACK_ROLE),forwarder)
@@ -151,6 +154,10 @@ config-check-examples:
 	$(MAKE) ENV_FILE=.env.mac.example config-check
 	$(MAKE) ENV_FILE=.env.wsl.example config-check
 	$(MAKE) ENV_FILE=.env.wsl.example WORKER_GPU_RUNTIME=nvidia config-check
+	$(MAKE) ENV_FILE=.env.wsl.example GPU_WORKER_TAILNET=1 \
+		HEADSCALE_LOGIN_SERVER=https://headscale.example.com HEADSCALE_AUTHKEY_PATH=/synthetic/headscale.key \
+		GPU_WORKER_TAILNET_HOSTNAME=synthetic-clip-gpu GPU_WORKER_COORDINATOR_HOST=workers.example.com \
+		GPU_WORKER_COORDINATOR_IP=100.64.0.5 config-check
 	$(MAKE) ENV_FILE=.env.russia.example config-check
 	$(MAKE) ENV_FILE=.env.forwarder.example config-check
 

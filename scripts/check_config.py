@@ -35,6 +35,24 @@ def validate_gpu(spec, runtime):
         raise ValueError("WSL GPU worker requires read-only WSL driver mounts")
 
 
+def validate_gpu_tailnet(services, endpoint):
+    if "gpu-tailnet" not in services:
+        return
+    sidecar = services["gpu-tailnet"]
+    if services["worker-gpu"].get("network_mode") != "service:gpu-tailnet":
+        raise ValueError("GPU worker must share its dedicated tailnet network")
+    host = endpoint.rsplit(":", 1)[0]
+    hosts = sidecar.get("extra_hosts", {})
+    if isinstance(hosts, list):
+        hosts = dict(entry.split("=" if "=" in entry else ":", 1) for entry in hosts)
+    addresses = hosts.get(host, [])
+    if isinstance(addresses, str):
+        addresses = [addresses]
+    tailnet = ipaddress.ip_network("100.64.0.0/10")
+    if len(addresses) != 1 or ipaddress.ip_address(addresses[0]) not in tailnet:
+        raise ValueError("GPU worker TLS hostname must resolve to one tailnet address")
+
+
 def validate(config, role, profiles, gpu_runtime="nvidia"):
     services = config["services"]
     if role not in ("server", "workers", "forwarder"):
@@ -80,6 +98,7 @@ def validate(config, role, profiles, gpu_runtime="nvidia"):
             tokens.add(source)
             if name == "worker-gpu":
                 validate_gpu(spec, gpu_runtime)
+                validate_gpu_tailnet(services, endpoint)
     elif role == "server":
         coordinator = "stash" if "stash" in services else "clip-embedder"
         if any("worker" in name for name in services):

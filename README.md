@@ -92,6 +92,28 @@ CPU uses FP32. GPU_PRECISION/CPU_PRECISION select the supported modes in .env.
 Output normalization runs in FP32. The model/checkpoint/512-dimensional space is
 identical; vectors are not guaranteed bitwise identical across precisions.
 
+### Private coordinator route for a Docker Desktop GPU worker
+
+If the worker cannot reach the public TLS endpoint and the coordinator is
+reachable over Headscale, the GPU worker can use its own tailnet sidecar.
+Set the following values in the worker checkout and run `make config-check`.
+Use a single-use, expiring registration key owned by the deployment account
+and place it in a mode-0600 file. Preserve the sidecar's state volume.
+
+```dotenv
+GPU_WORKER_TAILNET=1
+GPU_WORKER_TAILNET_HOSTNAME=clip-gpu-wsl
+HEADSCALE_LOGIN_SERVER=https://headscale.example.com
+HEADSCALE_AUTHKEY_PATH=/absolute/private/path/to/headscale.key
+GPU_WORKER_COORDINATOR_HOST=workers.example.com
+GPU_WORKER_COORDINATOR_IP=100.64.0.5
+```
+
+Use the hostname from `WORKER_ENDPOINT` in `GPU_WORKER_COORDINATOR_HOST`.
+The worker keeps its usual TLS endpoint and certificate verification. The
+sidecar maps that hostname to the coordinator's tailnet address and uses a
+dedicated network namespace. CPU workers continue to use the ordinary network.
+
 ## Monitoring
 
 The private Prometheus endpoint binds only its prometheus-net alias, with no
@@ -132,6 +154,7 @@ Compose configurations live in `compose/`:
 - `server.yml`: coordinator and persistent storage, without an inference worker.
 - `workers.yml`: device workers and their model cache/runtime.
 - `workers.wsl-gpu.yml`: direct WSL GPU device and driver mounts.
+- `workers.gpu-tailnet.yml`: optional private coordinator route for the GPU worker.
 - `workers.autodeploy.yml`: optional approved-release updater.
 
 Use Make commands from the checkout root; Compose uses an explicit project
