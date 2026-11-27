@@ -29,6 +29,7 @@ def validate_gpu(spec, runtime):
         if mount.get("type") == "bind"
         and mount.get("source") == mount.get("target")
         and mount.get("read_only")
+        and mount.get("bind", {}).get("propagation") == "rprivate"
     }
     if not {"/usr/lib/wsl/lib", "/usr/lib/wsl/drivers"} <= driver_mounts:
         raise ValueError("WSL GPU worker requires read-only WSL driver mounts")
