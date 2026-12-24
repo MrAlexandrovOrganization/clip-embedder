@@ -48,6 +48,8 @@ def main():
                 "PYTHON_VERSION=" + os.environ["PYTHON_VERSION"],
                 "--build-arg",
                 "UV_VERSION=" + os.environ["UV_VERSION"],
+                "--build-arg",
+                "GRPC_HEALTH_PROBE_IMAGE=" + os.environ["GRPC_HEALTH_PROBE_IMAGE"],
                 "--label",
                 "org.opencontainers.image.revision=" + revision,
                 "--label",
@@ -82,7 +84,8 @@ def main():
                 "import importlib.util; import coordinator; "
                 "assert all(importlib.util.find_spec(x) is None "
                 "for x in ('torch', 'open_clip', 'numpy', 'PIL')); "
-                "print('Coordinator imports verified; inference dependencies are absent')",
+                "print('Coordinator imports verified; inference dependencies are absent'); "
+                + Path("scripts/probe_smoke.py").read_text(),
             ],
             check=True,
         )

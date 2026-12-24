@@ -237,6 +237,20 @@ CI публикует его как artifact. Экспорт содержит я
 из закреплённых экспортов; обычная сборка этого проекта не зависит от них.
 Копия Python-инструмента закреплена SHA-256 в `monitoring/tool.lock.json`.
 
+## Coordinator health and rollout
+
+Docker checks the local gRPC health of `embed.EmbedderService` with the native
+probe pinned in `makefiles/versions.mk`. It runs every 60 seconds (every 5 seconds
+during the first 30 seconds of startup), with 10 seconds for the entire check.
+This avoids repeatedly importing Python and gRPC on a small host. Three
+consecutive failures can delay detection to about 3.5 minutes.
+Worker availability remains a separate metric. The probe never submits a job.
+
+For a coordinator-only change, include `[coordinator-only]` in the push's head
+commit message to skip publishing and promoting unchanged worker images.
+When rolling back to an older image without the probe binary, use the matching
+Compose revision and previous digest together. Preserve the queue volume.
+
 ## Coordinator artifact
 
 The server role uses the `coordinator` Docker target and its own immutable

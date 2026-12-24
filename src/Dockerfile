@@ -1,5 +1,6 @@
 # check=skip=InvalidDefaultArgInFrom
 ARG PYTHON_VERSION
+ARG GRPC_HEALTH_PROBE_IMAGE
 FROM python:${PYTHON_VERSION}-slim AS builder
 ARG UV_VERSION
 ARG TORCH_EXTRA=cpu
@@ -38,7 +39,9 @@ RUN uv export --locked --no-dev --prune open-clip-torch --prune pillow --prune n
 COPY proto ./proto
 COPY src ./src
 RUN .venv/bin/python -m grpc_tools.protoc -I proto --python_out=src --grpc_python_out=src --pyi_out=src proto/embed.proto
+FROM ${GRPC_HEALTH_PROBE_IMAGE} AS probe
 FROM python:${PYTHON_VERSION}-slim AS coordinator
+COPY --from=probe /ko-app/grpc-health-probe /usr/local/bin/grpc_health_probe
 ENV PYTHONUNBUFFERED=1 PYTHONPATH=/app/src PATH="/app/.venv/bin:$PATH"
 WORKDIR /app
 RUN useradd --uid 10001 --create-home app && mkdir /data && chown app:app /data && chmod 1777 /data

@@ -4,6 +4,7 @@ x-build: &build
   target: coordinator
   args:
     PYTHON_VERSION: ${PYTHON_VERSION:?Run via make}
+    GRPC_HEALTH_PROBE_IMAGE: ${GRPC_HEALTH_PROBE_IMAGE:?Run via make}
     UV_VERSION: ${UV_VERSION:?Run via make}
 services:
   clip-embedder:
@@ -29,9 +30,11 @@ services:
         aliases: [clip-metrics]
     stop_grace_period: 30s
     healthcheck:
-      test: [CMD, python, -c, "import grpc; from grpc_health.v1 import health_pb2,health_pb2_grpc; c=grpc.insecure_channel('localhost:50051'); assert health_pb2_grpc.HealthStub(c).Check(health_pb2.HealthCheckRequest(service='embed.EmbedderService'),timeout=3).status==1"]
-      interval: 20s
-      timeout: 5s
+      test: [CMD, /usr/local/bin/grpc_health_probe, -addr=127.0.0.1:50051, -service=embed.EmbedderService, -connect-timeout=3s, -rpc-timeout=4s]
+      interval: 60s
+      timeout: 10s
+      start_period: 30s
+      start_interval: 5s
       retries: 3
     logging:
       driver: json-file

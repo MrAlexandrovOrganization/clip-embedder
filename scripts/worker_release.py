@@ -98,6 +98,8 @@ def publish(registry, revision, arch):
             "--build-arg",
             "UV_VERSION=" + os.environ["UV_VERSION"],
             "--build-arg",
+            "GRPC_HEALTH_PROBE_IMAGE=" + os.environ["GRPC_HEALTH_PROBE_IMAGE"],
+            "--build-arg",
             "TORCH_EXTRA=" + ("cuda" if role == "gpu" else "cpu"),
             "--tag",
             f"{registry}-worker-{role}:sha-{revision}-{arch}",
