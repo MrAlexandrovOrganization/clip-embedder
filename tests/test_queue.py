@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 import embed_pb2 as pb  # noqa: E402
 from auth import WorkerCredentials  # noqa: E402
-from store import Store  # noqa: E402
+from store import Store, sql  # noqa: E402
 from transport import worker_channel  # noqa: E402
 
 MODEL, PRETRAIN = "ViT-B/32", "laion2b_s34b_b79k"
@@ -81,6 +81,35 @@ class QueueTests(unittest.TestCase):
         self.store = Store(self.path, MODEL, PRETRAIN, ["preferred"])
         self.assertEqual(self.store.get(job)["status"], "done")
         self.assertEqual(job, self.store.submit("text", b"synthetic input"))
+
+    def test_expiry_and_metrics_use_bounded_ranges_on_upgrade(self):
+        # Re-open a pre-index queue with expired, recent and waiting jobs.
+        with self.store.db() as db:
+            db.execute("DROP INDEX jobs_retention")
+            db.execute("DROP INDEX jobs_recent_results")
+            db.execute("DELETE FROM schema_migrations WHERE version=?", ("002_queue_ranges.sql",))
+            db.executemany(
+                "INSERT INTO jobs(id,kind,payload,status,created,accessed,available,"
+                "worker,attempt_started,finished) VALUES(?, 'text', X'01', ?, 1, ?, 1, 'w', 2, ?)",
+                [
+                    ("old", "done", 3, 3),
+                    ("recent", "done", 4000000, 4000000),
+                    ("failed", "failed", 3, None),
+                    ("waiting", "queued", 3, None),
+                ],
+            )
+        self.store = Store(self.path, MODEL, PRETRAIN, ["preferred"])
+        with self.store.db(write=False) as db:
+            for query, column in (("query_04", "accessed<?"), ("metrics_duration", "finished>?")):
+                plan = db.execute("EXPLAIN QUERY PLAN " + sql(query), (100,)).fetchall()
+                self.assertIn(column, " ".join(row[3] for row in plan))
+            self.assertEqual(len(db.execute(sql("metrics_duration"), (100,)).fetchall()), 1)
+        with patch("store.time.time", return_value=4000010):
+            self.report()
+        self.assertIsNone(self.store.get("old"))
+        self.assertIsNone(self.store.get("failed"))
+        self.assertEqual(self.store.get("recent")["status"], "done")
+        self.assertEqual(self.store.get("waiting")["status"], "queued")
 
     def test_fallback_and_model_compatibility(self):
         self.store.submit("text", b"synthetic input")

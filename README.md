@@ -201,6 +201,12 @@ See [MIGRATION.md](MIGRATION.md) for the placement, data verification and rollba
 
 ## Queue contention and log recovery
 
+Migration 002 adds range indexes for terminal-job cleanup during worker reports
+and the 24-hour duration query. The latter can read timing fields without loading
+cached vectors. Startup builds the indexes once on the existing SQLite volume.
+The retention policy and job data are unchanged. Older coordinator versions can
+use the same database with both indexes present.
+
 Status polling uses a read-only SQLite connection in WAL mode and does not take
 `BEGIN IMMEDIATE`. Queue mutations retain their existing writer transaction and
 FULL synchronous policy. A busy/locked database returns retryable gRPC
